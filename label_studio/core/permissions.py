@@ -81,5 +81,21 @@ def make_perm(name, pred, overwrite=False):
     rules.add_perm(name, pred)
 
 
+def _rbac_predicate(permission_name):
+    """rules predicate consulting the RBAC engine.
+
+    Delegates to rbac.engine.user_has_perm lazily to avoid an import cycle
+    (the engine needs all_permissions from this module). When RBAC is disabled
+    the engine degrades to the historical behavior (any authenticated user).
+    """
+
+    def pred(user, obj=None):
+        from rbac.engine import user_has_perm
+
+        return user_has_perm(user, permission_name, obj)
+
+    return pred
+
+
 for _, permission_name in all_permissions:
-    make_perm(permission_name, rules.is_authenticated)
+    make_perm(permission_name, _rbac_predicate(permission_name))

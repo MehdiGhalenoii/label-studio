@@ -117,7 +117,9 @@ def user_login(request):
         form = login_form(request.POST)
         if form.is_valid():
             user = form.cleaned_data['user']
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            # user.backend is set by auth.authenticate() (ModelBackend, LDAP, ...);
+            # fall back to the database backend for other login paths
+            login(request, user, backend=getattr(user, 'backend', 'django.contrib.auth.backends.ModelBackend'))
             if form.cleaned_data['persist_session'] is not True:
                 # Set the session to expire when the browser is closed
                 request.session['keep_me_logged_in'] = False

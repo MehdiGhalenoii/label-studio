@@ -250,6 +250,7 @@ INSTALLED_APPS = [
     'core',
     'users',
     'organizations',
+    'rbac',
     'data_import',
     'data_export',
     'projects',
@@ -299,6 +300,7 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PERMISSION_CLASSES': [
         'core.api_permissions.HasObjectPermission',
+        'rbac.permissions.RbacPermission',
         'rest_framework.permissions.IsAuthenticated',
     ],
     'EXCEPTION_HANDLER': 'core.utils.common.custom_exception_handler',
@@ -339,6 +341,58 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 USE_USERNAME_FOR_LOGIN = False
+
+# ==============================================================================
+# LDAP authentication (django-auth-ldap)
+# ==============================================================================
+# Attribute mapping and provisioning defaults always exist so users.ldap can
+# read them even when the backend itself is disabled.
+AUTH_LDAP_USER_ATTR_MAP = {
+    'first_name': get_env('AUTH_LDAP_USER_ATTR_MAP_FIRST_NAME', 'givenName'),
+    'last_name': get_env('AUTH_LDAP_USER_ATTR_MAP_LAST_NAME', 'sn'),
+    'email': get_env('AUTH_LDAP_USER_ATTR_MAP_EMAIL', 'mail'),
+}
+AUTH_LDAP_DEFAULT_EMAIL_DOMAIN = get_env('AUTH_LDAP_DEFAULT_EMAIL_DOMAIN', 'ldap.local')
+AUTH_LDAP_DEFAULT_ROLE = get_env('AUTH_LDAP_DEFAULT_ROLE', 'AN')
+
+AUTH_LDAP_ENABLED = get_bool_env('AUTH_LDAP_ENABLED', False)
+if AUTH_LDAP_ENABLED:
+    AUTHENTICATION_BACKENDS.insert(0, 'users.ldap.LDAPBackend')
+    USE_USERNAME_FOR_LOGIN = get_bool_env('USE_USERNAME_FOR_LOGIN', True)
+
+    AUTH_LDAP_SERVER_URI = get_env('AUTH_LDAP_SERVER_URI', '')
+    AUTH_LDAP_BIND_DN = get_env('AUTH_LDAP_BIND_DN', '')
+    AUTH_LDAP_BIND_PASSWORD = get_env('AUTH_LDAP_BIND_PASSWORD', '')
+    AUTH_LDAP_START_TLS = get_bool_env('AUTH_LDAP_START_TLS', True)
+    AUTH_LDAP_ALWAYS_UPDATE_USER = get_bool_env('AUTH_LDAP_ALWAYS_UPDATE_USER', True)
+    # Active Directory chases referrals on a fresh anonymous connection, which
+    # makes user searches fail with "Operations error 000004DC"; disable it.
+    import ldap as _ldap
+
+    AUTH_LDAP_CONNECTION_OPTIONS = {_ldap.OPT_REFERRALS: 0}
+    # simple bind: authenticate as uid=%(user)s,ou=people,dc=example,dc=com
+    AUTH_LDAP_USER_DN_TEMPLATE = get_env('AUTH_LDAP_USER_DN_TEMPLATE', '') or None
+    # search bind: look the user up under a base DN with a filter
+    AUTH_LDAP_USER_SEARCH_BASE = get_env('AUTH_LDAP_USER_SEARCH_BASE', '')
+    AUTH_LDAP_USER_SEARCH_FILTER = get_env('AUTH_LDAP_USER_SEARCH_FILTER', '(sAMAccountName=%(user)s)')
+
+    if AUTH_LDAP_USER_SEARCH_BASE and not AUTH_LDAP_USER_DN_TEMPLATE:
+        from django_auth_ldap.config import LDAPSearch as _LDAPSearch
+
+        AUTH_LDAP_USER_SEARCH = _LDAPSearch(
+            AUTH_LDAP_USER_SEARCH_BASE, _ldap.SCOPE_SUBTREE, AUTH_LDAP_USER_SEARCH_FILTER
+        )
+    elif not AUTH_LDAP_USER_DN_TEMPLATE:
+        raise ImproperlyConfigured(
+            'AUTH_LDAP_USER_DN_TEMPLATE or AUTH_LDAP_USER_SEARCH_BASE must be set when AUTH_LDAP_ENABLED is on'
+        )
+
+# ==============================================================================
+# RBAC (role-based access control with per-project overrides)
+# ==============================================================================
+RBAC_ENABLED = get_bool_env('RBAC_ENABLED', False)
+# When on, non-admin roles only see projects they are members of (or have per-project access to)
+RBAC_RESTRICT_PROJECT_VISIBILITY = get_bool_env('RBAC_RESTRICT_PROJECT_VISIBILITY', True)
 
 DISABLE_SIGNUP_WITHOUT_LINK = get_bool_env('DISABLE_SIGNUP_WITHOUT_LINK', False)
 

@@ -1032,6 +1032,12 @@
         "decorators": ""
     },
     {
+        "url": "/data/local-files/",
+        "module": "io_storages.localfiles.views.localfiles_data",
+        "name": "storages:localfiles_data",
+        "decorators": ""
+    },
+    {
         "url": "/api/ml/",
         "module": "ml.api.MLBackendListAPI",
         "name": "ml:api:ml-list",
@@ -1161,12 +1167,6 @@
         "url": "/api/fsm/entities/<str:entity_name>/<int:entity_id>/transition/",
         "module": "fsm.api.FSMEntityTransitionAPI",
         "name": "fsm:fsm-entity-transition",
-        "decorators": ""
-    },
-    {
-        "url": "/data/local-files/",
-        "module": "io_storages.localfiles.views.localfiles_data",
-        "name": "storages:localfiles_data",
         "decorators": ""
     },
     {
@@ -2097,6 +2097,30 @@
         "url": "/api/session-policy/",
         "module": "session_policy.api.SessionTimeoutPolicyView",
         "name": "session_policy:session-policy",
+        "decorators": ""
+    },
+    {
+        "url": "/api/rbac/roles/",
+        "module": "rbac.api.RoleListAPI",
+        "name": "rbac:roles",
+        "decorators": ""
+    },
+    {
+        "url": "/api/rbac/roles/<str:role>/permissions/",
+        "module": "rbac.api.RolePermissionDetailAPI",
+        "name": "rbac:role-permissions",
+        "decorators": ""
+    },
+    {
+        "url": "/api/rbac/members/<int:user_pk>/role/",
+        "module": "rbac.api.MemberRoleAPI",
+        "name": "rbac:member-role",
+        "decorators": ""
+    },
+    {
+        "url": "/api/rbac/projects/<int:pk>/permissions/",
+        "module": "rbac.api.ProjectPermissionsAPI",
+        "name": "rbac:project-permissions",
         "decorators": ""
     },
     {

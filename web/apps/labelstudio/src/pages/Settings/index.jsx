@@ -7,6 +7,7 @@ import { LabelingSettings } from "./LabelingSettings";
 import { MachineLearningSettings } from "./MachineLearningSettings/MachineLearningSettings";
 import { PredictionsSettings } from "./PredictionsSettings/PredictionsSettings";
 import { StorageSettings } from "./StorageSettings/StorageSettings";
+import { AccessSettings } from "./AccessSettings/AccessSettings";
 import "./settings.prefix.css";
 
 export const MenuLayout = ({ children, ...routeProps }) => {
@@ -16,6 +17,7 @@ export const MenuLayout = ({ children, ...routeProps }) => {
         GeneralSettings,
         LabelingSettings,
         AnnotationSettings,
+        AccessSettings,
         MachineLearningSettings,
         PredictionsSettings,
         StorageSettings,
@@ -31,6 +33,7 @@ export const MenuLayout = ({ children, ...routeProps }) => {
 const pages = {
   AnnotationSettings,
   LabelingSettings,
+  AccessSettings,
   MachineLearningSettings,
   PredictionsSettings,
   StorageSettings,

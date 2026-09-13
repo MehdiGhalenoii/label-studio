@@ -72,9 +72,14 @@ class OrganizationMemberListSerializer(DynamicFieldsMixin, serializers.ModelSeri
     created_projects = serializers.SerializerMethodField(read_only=True)
     contributed_to_projects = serializers.SerializerMethodField(read_only=True)
 
+    def get_role(self, member) -> str:
+        from rbac.roles import ROLE_OWNER
+
+        return ROLE_OWNER if member.is_owner else (member.role or 'AN')
+
     class Meta:
         model = OrganizationMember
-        fields = ['id', 'organization', 'user', 'created_projects', 'contributed_to_projects']
+        fields = ['id', 'organization', 'user', 'role', 'created_projects', 'contributed_to_projects']
 
     def get_created_projects(self, member) -> list[ProjectInfo] | None:
         if not self.context.get('contributed_to_projects', False):
@@ -94,6 +99,11 @@ class OrganizationMemberSerializer(DynamicFieldsMixin, serializers.ModelSerializ
     contributed_projects_count = serializers.SerializerMethodField(read_only=True)
     created_projects = serializers.SerializerMethodField(read_only=True)
     contributed_to_projects = serializers.SerializerMethodField(read_only=True)
+
+    def get_role(self, member) -> str:
+        from rbac.roles import ROLE_OWNER
+
+        return ROLE_OWNER if member.is_owner else (member.role or 'AN')
 
     def get_annotations_count(self, member) -> int:
         org = self.context.get('organization')
@@ -140,6 +150,7 @@ class OrganizationMemberSerializer(DynamicFieldsMixin, serializers.ModelSerializ
         fields = [
             'user',
             'organization',
+            'role',
             'contributed_projects_count',
             'annotations_count',
             'created_at',

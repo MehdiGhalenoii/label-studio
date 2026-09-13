@@ -9,6 +9,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
+from rbac.roles import ORG_ROLE_CHOICES, ROLE_ANNOTATOR
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,13 @@ class OrganizationMember(OrganizationMemberMixin, models.Model):
     )
     organization = models.ForeignKey(
         'organizations.Organization', on_delete=models.CASCADE, help_text='Organization ID'
+    )
+    role = models.CharField(
+        _('role'),
+        max_length=2,
+        choices=ORG_ROLE_CHOICES,
+        default=ROLE_ANNOTATOR,
+        help_text='RBAC role of the member inside the organization (owner role is derived from organization.created_by)',
     )
 
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
@@ -155,7 +163,7 @@ class Organization(OrganizationMixin, models.Model):
     def has_permission(self, user):
         return OrganizationMember.objects.filter(user=user, organization=self, deleted_at__isnull=True).exists()
 
-    def add_user(self, user):
+    def add_user(self, user, role=ROLE_ANNOTATOR):
         if _workforce_closure_blocked(user):
             # A closed identity must never gain a NEW membership anywhere — this is the one
             # chokepoint every membership creation goes through (invites, SCIM, SAML, LDAP, admin).
@@ -169,7 +177,7 @@ class Organization(OrganizationMixin, models.Model):
             return
 
         with transaction.atomic():
-            om = OrganizationMember(user=user, organization=self)
+            om = OrganizationMember(user=user, organization=self, role=role)
             om.save()
 
             return om

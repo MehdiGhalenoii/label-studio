@@ -95,6 +95,15 @@ export const API_CONFIG = {
 
     // FSM
     fsmStateHistory: "GET:/fsm/entities/:entityType/:entityId/history",
+
+    // RBAC
+    rbacRoles: "/rbac/roles",
+    rbacUpdateRolePermissions: "PATCH:/rbac/roles/:role/permissions",
+    rbacResetRolePermissions: "DELETE:/rbac/roles/:role/permissions",
+    rbacMemberRole: "GET:/rbac/members/:userPk/role",
+    rbacUpdateMemberRole: "PATCH:/rbac/members/:userPk/role",
+    rbacProjectPermissions: "/rbac/projects/:pk/permissions",
+    rbacUpdateProjectPermissions: "PATCH:/rbac/projects/:pk/permissions",
   },
   alwaysExpectJSON: false,
 };

@@ -1,5 +1,6 @@
 # Run Django dev server with Sqlite
-run-dev:
+run-dev: env-dev-setup
+	set -a; . ./.env; set +a; \
 	DJANGO_DB=sqlite LOG_DIR=tmp DEBUG=true LOG_LEVEL=DEBUG DJANGO_SETTINGS_MODULE=core.settings.label_studio uv run python label_studio/manage.py runserver
 
 # Run Django dev migrations with Sqlite

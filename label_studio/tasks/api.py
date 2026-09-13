@@ -185,8 +185,14 @@ class TaskListAPI(DMTaskListAPI):
     filterset_fields = ['project']
 
     def filter_queryset(self, queryset):
+        from projects.models import Project
+        from rbac.engine import filter_projects_visible
+
         queryset = super().filter_queryset(queryset)
-        return queryset.filter(project__organization=self.request.user.active_organization)
+        organization = self.request.user.active_organization
+        queryset = queryset.filter(project__organization=organization)
+        visible_projects = filter_projects_visible(self.request.user, Project.objects.filter(organization=organization))
+        return queryset.filter(project__in=visible_projects)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()

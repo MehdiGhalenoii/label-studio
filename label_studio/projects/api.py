@@ -171,6 +171,9 @@ class ProjectListAPI(generics.ListCreateAPIView):
         projects = Project.objects.filter(organization=self.request.user.active_organization).order_by(
             F('pinned_at').desc(nulls_last=True), '-created_at'
         )
+        from rbac.engine import filter_projects_visible
+
+        projects = filter_projects_visible(self.request.user, projects)
         search = serializer.validated_data.get('search')
         if search:
             projects = search_projects(projects, search)

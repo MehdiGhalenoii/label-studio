@@ -20,6 +20,7 @@ export const PeoplePage = () => {
   const toast = useToast();
   const [selectedUser, setSelectedUser] = useState(null);
   const [invitationOpen, setInvitationOpen] = useState(false);
+  const [membersRefreshKey, setMembersRefreshKey] = useState(0);
 
   useUpdatePageTitle("People");
 
@@ -31,6 +32,11 @@ export const PeoplePage = () => {
     },
     [setSelectedUser],
   );
+
+  const handleRoleChanged = useCallback((userId, role) => {
+    setSelectedUser((current) => (current?.id === userId ? { ...current, role } : current));
+    setMembersRefreshKey((key) => key + 1);
+  }, []);
 
   const apiTokensSettingsModalProps = useMemo(
     () => ({
@@ -83,11 +89,12 @@ export const PeoplePage = () => {
         <PeopleList
           selectedUser={selectedUser}
           defaultSelected={defaultSelected}
+          refreshKey={membersRefreshKey}
           onSelect={(user) => selectUser(user)}
         />
 
         {selectedUser ? (
-          <SelectedUser user={selectedUser} onClose={() => selectUser(null)} />
+          <SelectedUser user={selectedUser} onClose={() => selectUser(null)} onRoleChanged={handleRoleChanged} />
         ) : (
           isFF(FF_LSDV_E_297) && <HeidiTips collection="organizationPage" />
         )}

@@ -43,17 +43,26 @@ class LoginForm(forms.Form):
 
     def clean(self, *args, **kwargs):
         cleaned = super(LoginForm, self).clean()
-        email = cleaned.get('email', '').lower()
+        email = cleaned.get('email', '')
+        if settings.USE_USERNAME_FOR_LOGIN:
+            # usernames may be case sensitive in the directory; emails are not
+            identifier = email.strip()
+        else:
+            identifier = email.strip().lower()
         password = cleaned.get('password', '')
-        if len(email) >= EMAIL_MAX_LENGTH:
+        if len(identifier) >= EMAIL_MAX_LENGTH:
             raise forms.ValidationError('Email is too long')
 
         # advanced way for user auth
-        user = settings.USER_AUTH(User, email, password)
+        user = settings.USER_AUTH(User, identifier, password)
 
         # regular access
         if user is None:
-            user = auth.authenticate(email=email, password=password)
+            if settings.USE_USERNAME_FOR_LOGIN:
+                # username logins (LDAP): try each configured backend with `username=`
+                user = auth.authenticate(username=identifier, password=password)
+            else:
+                user = auth.authenticate(email=identifier, password=password)
 
         if user and user.is_active:
             persist_session = cleaned.get('persist_session', False)
