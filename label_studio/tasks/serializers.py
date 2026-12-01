@@ -24,8 +24,10 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.fields import SkipField
 from rest_framework.serializers import ModelSerializer
 from rest_framework.settings import api_settings
+from tasks.annotation_history import record_annotation_submission, record_annotation_submissions
+from tasks.choices import ActionType
 from tasks.exceptions import AnnotationDuplicateError
-from tasks.models import Annotation, AnnotationDraft, Prediction, PredictionMeta, Task
+from tasks.models import Annotation, AnnotationDraft, AnnotationHistory, Prediction, PredictionMeta, Task
 from tasks.ordering import apply_annotation_ordering, apply_prediction_ordering
 from tasks.result_utils import dedupe_annotation_result_list, sanitize_null_bytes
 from tasks.validation import TaskValidator
@@ -178,7 +180,7 @@ class AnnotationSerializer(FlexFieldsModelSerializer):
 
     def create(self, *args, **kwargs):
         try:
-            return super().create(*args, **kwargs)
+            annotation = super().create(*args, **kwargs)
         except IntegrityError as e:
             errors = [
                 'UNIQUE constraint failed: task_completion.unique_id',
@@ -187,6 +189,25 @@ class AnnotationSerializer(FlexFieldsModelSerializer):
             if any([error in str(e) for error in errors]):
                 raise AnnotationDuplicateError()
             raise
+
+        action = ActionType.SKIPPED if annotation.was_cancelled else ActionType.SUBMITTED
+        record_annotation_submission(annotation, annotation.completed_by or annotation.updated_by, action)
+        return annotation
+
+    def update(self, instance, validated_data):
+        tracks_submission = 'result' in validated_data or 'was_cancelled' in validated_data
+        annotation = super().update(instance, validated_data)
+        if not tracks_submission:
+            return annotation
+
+        request = self.context.get('request')
+        user = getattr(request, 'user', None) if request is not None else None
+        if user is not None and not getattr(user, 'is_authenticated', False):
+            user = None
+        user = user or annotation.updated_by or annotation.completed_by
+        action = ActionType.SKIPPED if annotation.was_cancelled else ActionType.UPDATED
+        record_annotation_submission(annotation, user, action)
+        return annotation
 
     def validate_result(self, value):
         data = value
@@ -1011,7 +1032,7 @@ class BaseTaskSerializerBulk(serializers.ListSerializer):
 
     @staticmethod
     def post_process_annotations(user, db_annotations, action):
-        pass
+        record_annotation_submissions(db_annotations, user, action)
 
     @staticmethod
     def post_process_tasks(user, db_tasks):
@@ -1045,6 +1066,46 @@ class TaskWithAnnotationsSerializer(TaskSerializer):
         list_serializer_class = load_func(settings.TASK_SERIALIZER_BULK)
 
         exclude = ()
+
+
+class AnnotationHistoryUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'first_name', 'last_name', 'username', 'email']
+
+
+class AnnotationHistorySerializer(ModelSerializer):
+    """One stored submission, newest-first, in the shape the editor history panel expects."""
+
+    annotation_id = serializers.IntegerField(read_only=True)
+    created_by = AnnotationHistoryUserSerializer(read_only=True)
+
+    class Meta:
+        model = AnnotationHistory
+        fields = [
+            'id',
+            'annotation_id',
+            'task',
+            'project',
+            'result',
+            'action',
+            'created_by',
+            'created_at',
+            'was_cancelled',
+            'lead_time',
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        requester = getattr(request, 'user', None) if request is not None else None
+        created_by = instance.created_by
+        if created_by is not None and data.get('created_by'):
+            if AnnotatorReviewerFirewall.should_anonymize(created_by, requester):
+                data['created_by'] = AnnotatorReviewerFirewall.anonymize_user_data(
+                    data['created_by'], created_by, requester
+                )
+        return data
 
 
 class AnnotationDraftSerializer(ModelSerializer):

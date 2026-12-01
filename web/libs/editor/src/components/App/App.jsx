@@ -180,8 +180,8 @@ class App extends Component {
         onScrollCapture={this._notifyScroll}
       >
         <div className={cn("main-view").elem("annotation").toClassName()}>
-          {<Annotation root={root} annotation={as.selected} />}
-          {this.renderRelations(as.selected)}
+          <Annotation root={root} annotation={as.selected} />
+          {this.renderRelations(as.selectedHistory ?? as.selected)}
           {this.renderCommentsOverlay(as.selected)}
         </div>
       </div>

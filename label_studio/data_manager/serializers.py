@@ -452,7 +452,11 @@ class ViewSerializer(serializers.ModelSerializer):
             if 'order' not in validated_data:
                 project = view_lock_project(validated_data)
                 if project is not None:
-                    max_order = View.objects.filter(project=project).aggregate(Max('order'))['order__max']
+                    views_qs = View.objects.filter(project=project)
+                    view_user = validated_data.get('user')
+                    if view_user is not None:
+                        views_qs = views_qs.filter(user=view_user)
+                    max_order = views_qs.aggregate(Max('order'))['order__max']
                     validated_data['order'] = (max_order if max_order is not None else -1) + 1
 
             if validated_data.get('is_locked'):

@@ -60,6 +60,7 @@ const DEFAULT_INTERFACES = [
   "predictions:menu", // right menu with prediction items
   "annotations:menu", // right menu with annotation items
   "annotations:current",
+  "annotations:history", // last submitted versions of this annotation
   "side-column", // entity
   "edit-history", // undo/redo
 ];
@@ -913,6 +914,7 @@ export class LSFWrapper {
       // Single prefix invalidation for all GET /api/annotations/:id/ entries on this task (task-scoped query keys).
       invalidateAnnotationCachesForTask(this.task?.id);
       invalidateTaskAgreementCache(this.task?.id);
+      this.loadSelectedAnnotationHistory(this.lsf?.annotationStore?.selected);
     }
 
     if (exitStream) return this.exitStream();
@@ -952,6 +954,7 @@ export class LSFWrapper {
     if (status < 400 && annotation.pk) {
       invalidateAnnotationCachesForTask(task.id);
       invalidateTaskAgreementCache(task.id);
+      this.loadSelectedAnnotationHistory(annotation);
     }
 
     if (exitStream) return this.exitStream();
@@ -1275,9 +1278,44 @@ export class LSFWrapper {
     this._invokeSelectAnnotation(prevAnnotation, nextAnnotation, options);
   };
 
+  _annotationHistorySeq = 0;
+
+  /**
+   * Load retained submission snapshots for the annotation open in the editor.
+   * Each task keeps the last five submissions; this list is the subset for the
+   * annotation currently selected.
+   */
+  loadSelectedAnnotationHistory = async (annotation) => {
+    const annotationID = annotation?.pk;
+    const taskID = this.task?.id ?? this.lsf?.task?.id;
+    if (!annotationID || !taskID || typeof this.lsf?.setHistory !== "function") return;
+    if (typeof this.datamanager?.apiCall !== "function") return;
+
+    const seq = ++this._annotationHistorySeq;
+    try {
+      const history = await this.datamanager.apiCall(
+        "annotationHistory",
+        { taskID, annotationID },
+        {},
+        { errorHandler: () => true },
+      );
+      if (seq !== this._annotationHistorySeq) return;
+      if (history?.error) return;
+      const selectedPk = this.lsf?.annotationStore?.selected?.pk;
+      if (String(selectedPk) !== String(annotationID)) return;
+      this.lsf.setHistory(Array.isArray(history) ? history : []);
+    } catch (error) {
+      if (seq === this._annotationHistorySeq) {
+        console.error("[LSFWrapper] annotation history fetch failed", error);
+      }
+    }
+  };
+
   _invokeSelectAnnotation = async (prevAnnotation, nextAnnotation, options) => {
-    // Invoke the DataManager callback first so that history fetch can start immediately.
     // The history endpoint only needs the annotation pk (available on stubs).
+    this.loadSelectedAnnotationHistory(prevAnnotation);
+
+    // Invoke the DataManager callback first so that history fetch can start immediately.
     // Hydration (which fetches full annotation data) runs in parallel afterwards.
     if (shouldSaveDraftOnSelectionChange(nextAnnotation)) {
       this.saveDraft(nextAnnotation).then(() => {

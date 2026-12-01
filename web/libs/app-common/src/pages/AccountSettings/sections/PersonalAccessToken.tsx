@@ -10,10 +10,17 @@ import { atom, useAtomValue } from "jotai";
 import { atomWithMutation, atomWithQuery } from "jotai-tanstack-query";
 import styles from "./PersonalAccessToken.module.css";
 
+export const labelStudioURL = (
+  path: string,
+  baseURL = window.APP_SETTINGS?.hostname || window.location.origin,
+) => {
+  return `${baseURL.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+};
+
 const tokenAtom = atomWithQuery(() => ({
   queryKey: ["access-token"],
   queryFn: async () => {
-    const result = await fetch("/api/current-user/token");
+    const result = await fetch(labelStudioURL("/api/current-user/token"));
     return result.json();
   },
 }));
@@ -21,7 +28,7 @@ const tokenAtom = atomWithQuery(() => ({
 const resetTokenAtom = atomWithMutation(() => ({
   mutationKey: ["reset-token"],
   mutationFn: async () => {
-    const result = await fetch("/api/current-user/reset-token", {
+    const result = await fetch(labelStudioURL("/api/current-user/reset-token"), {
       method: "post",
     });
     return result.json();
@@ -37,8 +44,10 @@ const currentTokenAtom = atom((get) => {
 
 const curlStringAtom = atom((get) => {
   const currentToken = get(currentTokenAtom);
-  const curlString = `curl -X GET ${location.origin}/api/projects/ -H 'Authorization: Token ${currentToken}'`;
-  return curlString;
+
+  if (!currentToken) return "";
+
+  return `curl -X GET ${labelStudioURL("/api/projects/")} -H 'Authorization: Token ${currentToken}'`;
 });
 
 export const PersonalAccessToken = () => {

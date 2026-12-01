@@ -17,10 +17,11 @@ const injector = inject(({ store }) => {
     target: currentView?.target ?? "tasks",
     selectedCount: currentView?.selectedCount,
     allSelected: currentView?.allSelected,
+    filtersApplied: currentView?.filtersApplied ?? 0,
   };
 });
 
-export const LabelButton = injector(({ store, canLabel, size, target, selectedCount }) => {
+export const LabelButton = injector(({ store, canLabel, size, target, selectedCount, filtersApplied }) => {
   const disabled = target === "annotations";
   const triggerRef = useRef();
   const [isOpen, setIsOpen] = useState(false);
@@ -80,7 +81,13 @@ export const LabelButton = injector(({ store, canLabel, size, target, selectedCo
     borderTopRightRadius: 0,
   };
 
-  selectedCount;
+  const hasFiltersWithoutSelection = filtersApplied > 0 && !selectedCount;
+  const primaryAction = hasFiltersWithoutSelection ? onLabelVisible : onLabelAll;
+  const primaryLabel = selectedCount
+    ? `Label ${selectedCount} Task${selectedCount > 1 ? "s" : ""}`
+    : hasFiltersWithoutSelection
+      ? "Label Filtered Tasks"
+      : "Label All Tasks";
 
   return canLabel ? (
     <Interface name="labelButton">
@@ -92,16 +99,19 @@ export const LabelButton = injector(({ store, canLabel, size, target, selectedCo
             look="outlined"
             disabled={disabled}
             style={primaryStyle}
-            onClick={onLabelAll}
+            onClick={primaryAction}
           >
-            Label {selectedCount ? selectedCount : "All"} Task
-            {!selectedCount || selectedCount > 1 ? "s" : ""}
+            {primaryLabel}
           </Button>
           <Dropdown.Trigger
             alignment="bottom-right"
             content={
               <Menu size="compact">
-                <Menu.Item onClick={onLabelVisible}>Label Tasks As Displayed</Menu.Item>
+                {hasFiltersWithoutSelection ? (
+                  <Menu.Item onClick={onLabelAll}>Label All Tasks</Menu.Item>
+                ) : (
+                  <Menu.Item onClick={onLabelVisible}>Label Tasks As Displayed</Menu.Item>
+                )}
               </Menu>
             }
           >

@@ -15,6 +15,11 @@ _api_urlpatterns = [
     path('', api.TaskListAPI.as_view(), name='task-list'),
     path('<int:pk>/', api.TaskAPI.as_view(), name='task-detail'),
     path('<int:pk>/annotations/', api.AnnotationsListAPI.as_view(), name='task-annotations'),
+    path(
+        '<int:pk>/annotations/<int:annotation_id>/history',
+        api.AnnotationHistoryListAPI.as_view(),
+        name='task-annotation-history',
+    ),
     path('<int:pk>/drafts', api.AnnotationDraftListAPI.as_view(), name='task-drafts'),
     path(
         '<int:pk>/annotations/<int:annotation_id>/drafts',

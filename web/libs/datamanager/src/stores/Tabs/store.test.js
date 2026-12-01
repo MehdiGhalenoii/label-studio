@@ -893,4 +893,21 @@ describe("tab switch loading (FIT-2376)", () => {
 
     await switchPromise;
   });
+
+  it("updates URL to user's fallback tab when requested tab id is not in user's views", async () => {
+    const navigateMock = mock(() => {});
+    History.navigate = navigateMock;
+
+    root = RootStore.create({
+      viewsStore: {
+        views: [{ id: 20, title: "User B Tab", saved: true, key: "user-b-tab" }],
+      },
+    });
+    root.apiCall = mock(async () => ({ id: 20, title: "User B Tab", data: {} }));
+
+    await root.viewsStore.setSelected(10, { pushState: false });
+
+    expect(root.viewsStore.selected?.id).toBe(20);
+    expect(navigateMock).toHaveBeenCalledWith({ tab: 20 }, true);
+  });
 });

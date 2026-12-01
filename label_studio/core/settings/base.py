@@ -53,20 +53,16 @@ LOGGING = {
         'asyncio': {'level': 'WARNING'},
         'rules': {'level': 'WARNING'},
         'django': {
-            'handlers': ['console'],
-            # 'propagate': True,
+            'level': os.environ.get('LOG_LEVEL', 'INFO'),
         },
         'django_auth_ldap': {'level': os.environ.get('LOG_LEVEL', 'DEBUG')},
         'rq.worker': {
-            'handlers': ['console'],
             'level': os.environ.get('LOG_LEVEL', 'INFO'),
         },
         'ddtrace': {
-            'handlers': ['console'],
             'level': 'WARNING',
         },
         'ldclient.util': {
-            'handlers': ['console'],
             'level': 'ERROR',
         },
         'faker': {
@@ -749,6 +745,8 @@ TASKS_MAX_FILE_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
 TASK_LOCK_TTL = int(get_env('TASK_LOCK_TTL', default=86400))
 
 LABEL_STREAM_HISTORY_LIMIT = int(get_env('LABEL_STREAM_HISTORY_LIMIT', default=100))
+# How many submitted annotation versions to keep per task (newest wins).
+ANNOTATION_SUBMISSION_HISTORY_LIMIT = int(get_env('ANNOTATION_SUBMISSION_HISTORY_LIMIT', default=5))
 
 RANDOM_NEXT_TASK_SAMPLE_SIZE = int(get_env('RANDOM_NEXT_TASK_SAMPLE_SIZE', 50))
 

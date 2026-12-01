@@ -62,7 +62,10 @@ RUN apk add --no-cache \
     git \
     linux-headers \
     python3-dev \
-    pcre2-dev
+    pcre2-dev \
+    openldap-dev \
+    cyrus-sasl-dev \
+    openssl-dev
 
 # Install uv
 COPY --from=uv /uv /usr/local/bin/uv
@@ -122,7 +125,9 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     glib \
     nginx \
     bash \
-    procps
+    procps \
+    openldap \
+    cyrus-sasl
 
 RUN set -eux; \
     mkdir -p $LS_DIR $LABEL_STUDIO_BASE_DATA_DIR $OPT_DIR && \
@@ -133,6 +138,20 @@ COPY --chown=1001:0 deploy/default.conf /etc/nginx/nginx.conf
 COPY --chown=1001:0 LICENSE LICENSE
 COPY --chown=1001:0 licenses licenses
 COPY --chown=1001:0 deploy deploy
+
+# Windows git checkouts store these entrypoint symlinks as one-line text files
+# pointing at ../common/*.sh. Copy the real script over each stub. A real
+# symlink already starts with a shebang and is left unchanged.
+RUN find deploy/docker-entrypoint.d -type f -name '*.sh' | while read -r script; do \
+      first=$(head -n 1 "$script" | tr -d '\r'); \
+      case "$first" in \
+        ../common/*.sh) \
+          cp "deploy/docker-entrypoint.d/common/${first#../common/}" "$script"; \
+          chmod 755 "$script"; \
+          chown 1001:0 "$script"; \
+          ;; \
+      esac; \
+    done
 
 # Copy files from build stages
 COPY --chown=1001:0 --from=venv-builder               /label-studio                                  $LS_DIR

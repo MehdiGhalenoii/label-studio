@@ -526,18 +526,9 @@ const AnnotationStoreModel = types
 
     function selectHistory(item) {
       self.selectedHistory = item;
-      setTimeout(() => {
-        // update classifications after render
-        const updatedItem = item ?? self.selected;
-
-        Array.from(updatedItem.names.values())
-          .filter((t) => t.isClassificationTag)
-          .forEach((t) => t.updateFromResult([]));
-
-        updatedItem?.results
-          .filter((r) => r.area.classification)
-          .forEach((r) => r.from_name.updateFromResult?.(r.mainValue));
-      });
+      // Classification controls keep their displayed value in local state that is only
+      // synced from results by updateObjects(), so the tree being shown has to be refreshed.
+      (item ?? self.selected)?.updateObjects?.();
 
       getEnv(self).events.invoke("selectHistory", self.store, self.selected, self.selectedHistory);
     }

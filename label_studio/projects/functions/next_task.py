@@ -488,7 +488,10 @@ def get_next_task(
             if dm_queue:
                 queue_info += (' & ' if queue_info else '') + 'Data manager queue'
                 logger.debug(f'User={user} tries sequence sampling from prepared tasks')
-                next_task = not_solved_tasks.first()
+                if assigned_flag:
+                    next_task = not_solved_tasks.first()
+                else:
+                    next_task = _get_first_unlocked(not_solved_tasks, user)
 
             else:
                 next_task, queue_info = get_task_from_qs_with_sampling(

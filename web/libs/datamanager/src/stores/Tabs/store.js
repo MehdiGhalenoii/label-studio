@@ -187,17 +187,22 @@ export const TabStore = types
       } else if (view && view.id) {
         selected = self.views.find((v) => v.id === view.id);
       }
+      let fallbackSelected = false;
       if (!selected) {
         selected = self.views[0];
+        fallbackSelected = Boolean(view);
       }
 
       if (self.views.length === 0 && options.createDefault !== false) {
         view = null;
         yield self.createDefaultView();
+        if (self.selected) {
+          History.navigate({ tab: self.selected.tabKey }, true);
+        }
       }
 
       if (selected && self.selected !== selected) {
-        if (options.pushState !== false || !view) {
+        if (options.pushState !== false || !view || fallbackSelected) {
           History.navigate({ tab: selected.tabKey }, true);
         }
 

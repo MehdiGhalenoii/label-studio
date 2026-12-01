@@ -177,8 +177,8 @@ const AnnotationHistoryComponent: FC<any> = ({
           const hiddenUser = infoIsHidden ? { email: currentUser?.id === user.id ? "Me" : "User" } : null;
 
           const isStub = !!item.is_stub;
-          const disabled = !isStub && item.results.length === 0;
-
+          const hasSnapshot = (item._initialAnnotationObj?.length ?? 0) > 0 || item.results.length > 0;
+          const disabled = !isStub && !hasSnapshot && item._initialAnnotationObj == null;
           return (
             <HistoryItem
               key={id}

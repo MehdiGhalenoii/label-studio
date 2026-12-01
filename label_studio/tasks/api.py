@@ -25,7 +25,7 @@ from rest_framework import generics, viewsets
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
-from tasks.models import Annotation, AnnotationDraft, Prediction, Task
+from tasks.models import Annotation, AnnotationDraft, AnnotationHistory, Prediction, Task
 from tasks.openapi_schema import (
     annotation_response_example,
     dm_task_response_example,
@@ -38,6 +38,7 @@ from tasks.ordering import (
 )
 from tasks.serializers import (
     AnnotationDraftSerializer,
+    AnnotationHistorySerializer,
     AnnotationSerializer,
     PredictionSerializer,
     TaskSerializer,
@@ -1198,6 +1199,40 @@ class AnnotationsListAPI(GetParentObjectMixin, generics.ListCreateAPIView):
         fill_history_annotation(user, task, annotation)
 
         return annotation
+
+
+@method_decorator(
+    name='get',
+    decorator=extend_schema(
+        tags=['Annotations'],
+        summary='List annotation submission history',
+        description='Submitted versions of one annotation, newest first. Each task keeps the last five submissions.',
+        responses={
+            '200': OpenApiResponse(
+                description='Submitted annotation versions, newest first',
+                response=AnnotationHistorySerializer(many=True),
+            )
+        },
+    ),
+)
+class AnnotationHistoryListAPI(generics.ListAPIView):
+    parser_classes = (JSONParser, FormParser, MultiPartParser)
+    permission_required = ViewClassPermission(
+        GET=all_permissions.annotations_view,
+    )
+    serializer_class = AnnotationHistorySerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        task = generics.get_object_or_404(Task.objects.for_user(self.request.user), pk=self.kwargs.get('pk', 0))
+        annotation_id = self.kwargs.get('annotation_id')
+        if not Annotation.objects.filter(id=annotation_id, task=task).exists():
+            raise NotFound(f'Annotation {annotation_id} does not exist')
+        return (
+            AnnotationHistory.objects.filter(task=task, annotation_id=annotation_id)
+            .select_related('created_by')
+            .order_by('-created_at', '-id')
+        )
 
 
 @extend_schema(exclude=True)

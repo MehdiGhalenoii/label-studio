@@ -211,7 +211,7 @@ class ViewAPI(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         project = serializer.validated_data.get('project')
-        max_order = View.objects.filter(project=project).aggregate(Max('order'))['order__max']
+        max_order = View.objects.filter(project=project, user=self.request.user).aggregate(Max('order'))['order__max']
         order = (max_order if max_order is not None else -1) + 1
         serializer.save(user=self.request.user, order=order)
 
@@ -287,7 +287,10 @@ class ViewAPI(viewsets.ModelViewSet):
         return Response(status=204)
 
     def get_queryset(self):
-        return View.objects.filter(project__organization=self.request.user.active_organization).order_by('order', 'id')
+        return View.objects.filter(
+            project__organization=self.request.user.active_organization,
+            user=self.request.user,
+        ).order_by('order', 'id')
 
 
 class TaskPagination(PageNumberPagination):

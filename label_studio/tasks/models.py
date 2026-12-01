@@ -899,6 +899,67 @@ class Annotation(AnnotationMixin, FsmHistoryStateModel):
         self.decrease_project_summary_counters()
 
 
+class AnnotationHistory(models.Model):
+    """Snapshot of an annotation at the moment it was submitted or updated.
+
+    Each task keeps only the newest ``settings.ANNOTATION_SUBMISSION_HISTORY_LIMIT``
+    rows (default 5). Older submissions for that task are deleted.
+    """
+
+    annotation = models.ForeignKey(
+        'tasks.Annotation',
+        on_delete=models.CASCADE,
+        related_name='history',
+        help_text='Annotation this submission snapshot belongs to',
+    )
+    task = models.ForeignKey(
+        'tasks.Task',
+        on_delete=models.CASCADE,
+        related_name='annotation_history',
+        help_text='Task this submission snapshot belongs to',
+    )
+    project = models.ForeignKey(
+        'projects.Project',
+        on_delete=models.CASCADE,
+        related_name='annotation_history',
+        null=True,
+        help_text='Project ID for this submission snapshot',
+    )
+    result = JSONField(
+        'result',
+        null=True,
+        default=None,
+        help_text='Annotation result at the time it was submitted',
+    )
+    action = models.CharField(
+        _('action'),
+        max_length=128,
+        choices=ActionType.choices,
+        help_text='What happened in this submission (submitted, updated, skipped, imported, ...)',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='annotation_history',
+        null=True,
+        help_text='User who submitted this version',
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+    was_cancelled = models.BooleanField(_('was cancelled'), default=False)
+    lead_time = models.FloatField(_('lead time'), null=True, default=None)
+
+    class Meta:
+        db_table = 'task_annotation_history'
+        indexes = [
+            models.Index(fields=['task', 'created_at'], name='task_ann_hist_task_created_idx'),
+            models.Index(fields=['annotation', 'created_at'], name='task_ann_hist_ann_created_idx'),
+        ]
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'AnnotationHistory #{self.id} annotation={self.annotation_id} action={self.action}'
+
+
 class TaskLockQuerySet(models.QuerySet):
     """Custom QuerySet for TaskLock model"""
 

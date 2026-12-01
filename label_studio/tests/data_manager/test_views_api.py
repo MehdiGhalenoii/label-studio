@@ -1048,3 +1048,164 @@ def test_create_view_with_filters_uses_max_order_not_count(business_client, proj
     )
     assert response.status_code == status.HTTP_201_CREATED, response.content
     assert response.json()['order'] == 6, 'order must be Max+1 (6), not count() (2)'
+
+
+def test_views_are_isolated_per_user_on_same_project():
+    """Two users on the same project maintain independent views and filters."""
+    from organizations.tests.factories import OrganizationFactory
+    from projects.models import ProjectMember
+    from projects.tests.factories import ProjectFactory
+    from rest_framework.test import APIClient
+    from tasks.tests.factories import TaskFactory
+    from users.tests.factories import UserFactory
+
+    org = OrganizationFactory()
+    user_a = org.created_by
+    user_b = UserFactory(active_organization=org)
+    project = ProjectFactory(organization=org, created_by=user_a)
+    ProjectMember.objects.create(project=project, user=user_b, enabled=True)
+
+    task_a = TaskFactory(project=project, data={'category': 'alpha'})
+    task_b = TaskFactory(project=project, data={'category': 'beta'})
+
+    client_a = APIClient()
+    client_a.force_authenticate(user_a)
+    client_b = APIClient()
+    client_b.force_authenticate(user_b)
+
+    def _filter_payload(title, category):
+        return {
+            'project': project.id,
+            'data': {
+                'title': title,
+                'filters': {
+                    'conjunction': 'and',
+                    'items': [
+                        {
+                            'filter': 'filter:tasks:data.category',
+                            'operator': 'equal',
+                            'type': 'String',
+                            'value': category,
+                        }
+                    ],
+                },
+            },
+        }
+
+    resp_a = client_a.post('/api/dm/views/', _filter_payload('User A Tab', 'alpha'), format='json')
+    assert resp_a.status_code == status.HTTP_201_CREATED, resp_a.content
+    view_a_id = resp_a.json()['id']
+    assert resp_a.json()['order'] == 0
+
+    resp_b = client_b.post('/api/dm/views/', _filter_payload('User B Tab', 'beta'), format='json')
+    assert resp_b.status_code == status.HTTP_201_CREATED, resp_b.content
+    view_b_id = resp_b.json()['id']
+    assert resp_b.json()['order'] == 0
+
+    # Each user only lists their own views
+    list_a = client_a.get(f'/api/dm/views/?project={project.id}')
+    assert list_a.status_code == status.HTTP_200_OK
+    assert [v['id'] for v in list_a.json()] == [view_a_id]
+
+    list_b = client_b.get(f'/api/dm/views/?project={project.id}')
+    assert list_b.status_code == status.HTTP_200_OK
+    assert [v['id'] for v in list_b.json()] == [view_b_id]
+
+    # User B cannot read, mutate, delete, or reset User A's view
+    assert client_b.get(f'/api/dm/views/{view_a_id}/').status_code == status.HTTP_404_NOT_FOUND
+    assert (
+        client_b.patch(f'/api/dm/views/{view_a_id}/', {'data': {'title': 'Hijacked'}}, format='json').status_code
+        == status.HTTP_404_NOT_FOUND
+    )
+    assert client_b.delete(f'/api/dm/views/{view_a_id}/').status_code == status.HTTP_404_NOT_FOUND
+
+    # Each user sees only the tasks matching their own filter
+    tasks_a = client_a.get(f'/api/tasks?view={view_a_id}&project={project.id}')
+    assert tasks_a.status_code == status.HTTP_200_OK
+    assert [t['id'] for t in tasks_a.json()['tasks']] == [task_a.id]
+
+    tasks_b = client_b.get(f'/api/tasks?view={view_b_id}&project={project.id}')
+    assert tasks_b.status_code == status.HTTP_200_OK
+    assert [t['id'] for t in tasks_b.json()['tasks']] == [task_b.id]
+
+    # Resetting User B's views leaves User A's views intact
+    reset_b = client_b.delete(f'/api/dm/views/reset/?project={project.id}')
+    assert reset_b.status_code == status.HTTP_204_NO_CONTENT
+    assert client_b.get(f'/api/dm/views/?project={project.id}').json() == []
+    assert [v['id'] for v in client_a.get(f'/api/dm/views/?project={project.id}').json()] == [view_a_id]
+
+
+def test_concurrent_filtered_next_task_respects_filters_and_locks():
+    """Two users labeling via filtered queues get their own filtered tasks and do not collide on locked tasks."""
+    from organizations.tests.factories import OrganizationFactory
+    from projects.models import ProjectMember
+    from projects.tests.factories import ProjectFactory
+    from rest_framework.test import APIClient
+    from tasks.tests.factories import TaskFactory
+    from users.tests.factories import UserFactory
+
+    org = OrganizationFactory()
+    user_a = org.created_by
+    user_b = UserFactory(active_organization=org)
+    project = ProjectFactory(organization=org, created_by=user_a, maximum_annotations=1)
+    ProjectMember.objects.create(project=project, user=user_b, enabled=True)
+
+    task_alpha_1 = TaskFactory(project=project, data={'group': 'alpha'}, overlap=1)
+    task_alpha_2 = TaskFactory(project=project, data={'group': 'alpha'}, overlap=1)
+    task_beta_1 = TaskFactory(project=project, data={'group': 'beta'}, overlap=1)
+
+    client_a = APIClient()
+    client_a.force_authenticate(user_a)
+    client_b = APIClient()
+    client_b.force_authenticate(user_b)
+
+    def _filtered_next_task_body(group_value):
+        return {
+            'ordering': ['tasks:id'],
+            'filters': {
+                'conjunction': 'and',
+                'items': [
+                    {
+                        'filter': 'filter:tasks:data.group',
+                        'operator': 'equal',
+                        'type': 'String',
+                        'value': group_value,
+                    }
+                ],
+            },
+        }
+
+    # Disjoint filters: each user receives a task from their own filter
+    next_a = client_a.post(
+        f'/api/dm/actions?project={project.id}&id=next_task',
+        _filtered_next_task_body('alpha'),
+        format='json',
+    )
+    assert next_a.status_code == status.HTTP_200_OK, next_a.content
+    assert next_a.json()['id'] == task_alpha_1.id
+
+    next_b = client_b.post(
+        f'/api/dm/actions?project={project.id}&id=next_task',
+        _filtered_next_task_body('beta'),
+        format='json',
+    )
+    assert next_b.status_code == status.HTTP_200_OK, next_b.content
+    assert next_b.json()['id'] == task_beta_1.id
+
+    # Overlapping filter: User B filtering on 'alpha' skips task_alpha_1 (locked by User A) and gets task_alpha_2
+    next_b_overlap = client_b.post(
+        f'/api/dm/actions?project={project.id}&id=next_task',
+        _filtered_next_task_body('alpha'),
+        format='json',
+    )
+    assert next_b_overlap.status_code == status.HTTP_200_OK, next_b_overlap.content
+    assert next_b_overlap.json()['id'] == task_alpha_2.id
+
+    # User A re-fetching with the same filter still receives their own locked task_alpha_1
+    next_a_again = client_a.post(
+        f'/api/dm/actions?project={project.id}&id=next_task',
+        _filtered_next_task_body('alpha'),
+        format='json',
+    )
+    assert next_a_again.status_code == status.HTTP_200_OK, next_a_again.content
+    assert next_a_again.json()['id'] == task_alpha_1.id

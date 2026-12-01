@@ -70,6 +70,9 @@ export const APIConfig = {
     /** Single annotation */
     annotation: "/tasks/:taskID/annotations/:id",
 
+    /** Submitted versions kept for one annotation (newest first) */
+    annotationHistory: "/../tasks/:taskID/annotations/:annotationID/history",
+
     /** Fetch single annotation by ID (for lazy loading) */
     fetchAnnotation: "/../annotations/:annotationID",
 
